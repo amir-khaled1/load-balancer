@@ -54,7 +54,7 @@ curl -s -X POST localhost:8080/posts/42 -H 'X-User-Id: 1' -H 'Content-Type: appl
 - **Sans état** : chaque réponse porte l'en-tête `X-Instance-Id` (Node) et `X-Upstream` (Nginx), ce qui permet de vérifier la répartition quand on ajoute des instances.
 - Requêtes préparées nommées, `statement_timeout` de 10 s (renvoie `503`), `keepAliveTimeout` de Node (65 s) supérieur à celui de Nginx (60 s), pour éviter les 502.
 
-## Configuration de référence (§5)
+## Configuration de référence 
 
 | Élément                                                 | Valeur                        | Où                   |
 | ------------------------------------------------------- | ----------------------------- | -------------------- |
