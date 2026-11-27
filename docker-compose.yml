@@ -15,14 +15,15 @@ services:
       - -c
       - shared_buffers=256MB
       - -c
-      - log_min_duration_statement=200   # journalise les requêtes > 200 ms
+      - log_min_duration_statement=200
       - -c
-      - log_lock_waits=on                # verrous lors des réactions
+      - log_lock_waits=on
     volumes:
       - ./db/init:/docker-entrypoint-initdb.d:ro
       - pgdata:/var/lib/postgresql/data
     shm_size: 512mb
     cpus: 2
+    mem_limit: 512m
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U social -d social"]
       interval: 5s
@@ -45,6 +46,7 @@ services:
       postgres:
         condition: service_healthy
     cpus: 1
+    mem_limit: 256m
     # Pas de port publié : tout le trafic passe par Nginx
 
   nginx:
@@ -55,6 +57,7 @@ services:
       api:
         condition: service_healthy
     cpus: 1
+    mem_limit: 64m
     ports:
       - "8080:80"
 
