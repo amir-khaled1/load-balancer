@@ -29,13 +29,13 @@ Pour repartir d'une base vierge : `docker compose down -v`.
 
 ## API
 
-| Endpoint | Description | Requête | Réponses |
-|---|---|---|---|
-| `POST /posts` | Créer un post | corps `{"content": "..."}` (1–280 caractères), en-tête `X-User-Id` | `201` post créé · `400` contenu, en-tête ou utilisateur invalide |
-| `GET /feed` | Fil (pagination keyset) | `?limit=20&cursor=<id>` (limit 1–100) | `200 {items, next_cursor}` · `400` |
-| `GET /posts/:id` | Voir un post | — | `200` post + `reactions_count` · `404` |
-| `POST /posts/:id` | Réagir | corps `{"type": "like"}`, en-tête `X-User-Id` | `200 {reactions_count}` · `400` · `404` |
-| `GET /health` | Santé (pour Docker / Nginx) | — | `200` |
+| Endpoint          | Description                 | Requête                                                            | Réponses                                                         |
+| ----------------- | --------------------------- | ------------------------------------------------------------------ | ---------------------------------------------------------------- |
+| `POST /posts`     | Créer un post               | corps `{"content": "..."}` (1–280 caractères), en-tête `X-User-Id` | `201` post créé · `400` contenu, en-tête ou utilisateur invalide |
+| `GET /feed`       | Fil (pagination keyset)     | `?limit=20&cursor=<id>` (limit 1–100)                              | `200 {items, next_cursor}` · `400`                               |
+| `GET /posts/:id`  | Voir un post                | —                                                                  | `200` post + `reactions_count` · `404`                           |
+| `POST /posts/:id` | Réagir                      | corps `{"type": "like"}`, en-tête `X-User-Id`                      | `200 {reactions_count}` · `400` · `404`                          |
+| `GET /health`     | Santé (pour Docker / Nginx) | —                                                                  | `200`                                                            |
 
 Types de réaction : `like`, `love`, `haha`, `wow`, `sad`, `angry`.
 
@@ -56,13 +56,13 @@ curl -s -X POST localhost:8080/posts/42 -H 'X-User-Id: 1' -H 'Content-Type: appl
 
 ## Configuration de référence (§5)
 
-| Élément | Valeur | Où |
-|---|---|---|
-| Nginx worker_processes / worker_connections / keepalive | auto / 1024 / 32 | `nginx/nginx.conf` |
-| Nginx proxy_read_timeout | 30 s | `nginx/nginx.conf` |
-| Pool pg max | 20 (`PG_POOL_MAX`) | `docker-compose.yml` |
-| PostgreSQL max_connections / shared_buffers | 100 / 256 MB | `docker-compose.yml` |
-| CPU | Nginx 1, Node 1, PostgreSQL 2 | `docker-compose.yml` |
+| Élément                                                 | Valeur                        | Où                   |
+| ------------------------------------------------------- | ----------------------------- | -------------------- |
+| Nginx worker_processes / worker_connections / keepalive | auto / 1024 / 32              | `nginx/nginx.conf`   |
+| Nginx proxy_read_timeout                                | 30 s                          | `nginx/nginx.conf`   |
+| Pool pg max                                             | 20 (`PG_POOL_MAX`)            | `docker-compose.yml` |
+| PostgreSQL max_connections / shared_buffers             | 100 / 256 MB                  | `docker-compose.yml` |
+| CPU                                                     | Nginx 1, Node 1, PostgreSQL 2 | `docker-compose.yml` |
 
 Format du journal Nginx : `rt=$request_time urt=$upstream_response_time uct=$upstream_connect_time upstream=$upstream_addr`.
 
@@ -71,24 +71,14 @@ docker compose logs -f nginx      # temps de réponse par requête
 docker compose exec postgres psql -U social -c "select count(*), state from pg_stat_activity group by state;"
 ```
 
-## Tests de charge (k6)
-
-```bash
-k6 run k6/scenario.js                       # profil "load" (montée à 100 VUs, 10 min)
-k6 run -e PROFILE=smoke  k6/scenario.js     # 2 VUs, 30 s : vérification rapide
-k6 run -e PROFILE=stress k6/scenario.js     # paliers jusqu'à 800 VUs
-k6 run -e PROFILE=spike  k6/scenario.js     # pic brutal 50 → 800 VUs
-k6 run -e PROFILE=soak   k6/scenario.js     # 150 VUs pendant 30 min
-```
-
 Parcours du VU (§6.2) : fil (lecture 2–6 s) → ouvre un post → réagit → pause → publie → retour au fil, avec le raccourci réaction → fil. Les probabilités de branchement produisent le mix du §6.1 :
 
-| Action | Étiquette k6 (`name`) | Cible |
-|---|---|---|
-| GET /feed | `feed` | 55 % |
-| GET /posts/:id | `post_get` | 25 % |
-| POST /posts/:id | `react` | 15 % |
-| POST /posts | `post_create` | 5 % |
+| Action          | Étiquette k6 (`name`) | Cible |
+| --------------- | --------------------- | ----- |
+| GET /feed       | `feed`                | 55 %  |
+| GET /posts/:id  | `post_get`            | 25 %  |
+| POST /posts/:id | `react`               | 15 %  |
+| POST /posts     | `post_create`         | 5 %   |
 
 Les compteurs `action_*` du résumé k6 permettent de vérifier le mix obtenu. Seuils par défaut : erreurs < 1 %, p95 < 500 ms (fil, réaction, création) et < 200 ms (lecture d'un post).
 
