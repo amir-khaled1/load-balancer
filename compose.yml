@@ -1,3 +1,11 @@
+x-backend: &backend
+  build: ./app
+  env_file:
+    - .env
+  depends_on:
+    db:
+      condition: service_healthy
+
 services:
   db:
     image: postgres:18-alpine
@@ -6,23 +14,32 @@ services:
     volumes:
       - db-data:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $POSTGRES_USER -d $POSTGRES_DB"]
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 5s
       timeout: 3s
       retries: 20
 
-  backend:
-    build: ./app
-    env_file:
-      - .env
-    depends_on:
-      db:
-        condition: service_healthy
+  backend1:
+    <<: *backend
+    environment:
+      INSTANCE_ID: backend1
+
+  backend2:
+    <<: *backend
+    environment:
+      INSTANCE_ID: backend2
+
+  backend3:
+    <<: *backend
+    environment:
+      INSTANCE_ID: backend3
 
   nginx:
     image: nginx:1.30-alpine
     volumes:
-      - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./nginx/00-common.conf:/etc/nginx/conf.d/00-common.conf:ro
+      - ./nginx/snippets:/etc/nginx/snippets:ro
+      - ./nginx/algos/${LB_ALGO:-round_robin}.conf:/etc/nginx/conf.d/default.conf:ro
     ports:
       - "8080:80"
 

@@ -1,21 +1,29 @@
-services:
-  backend:
-    deploy:
-      resources:
-        limits:
-          cpus: "1.0"
-          memory: 1G
+# Limites de ressources (charge automatiquement avec docker-compose.yml)
+# Total ~2 CPU. backend3 volontairement plus faible pour que les algos
+# donnent des resultats differents.
 
+services:
   db:
     deploy:
       resources:
-        limits:
-          cpus: "0.75"
-          memory: 768M
+        limits: { cpus: "0.5", memory: 512M }
+
+  backend1:
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 512M }
+
+  backend2:
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 512M }
+
+  backend3:
+    deploy:
+      resources:
+        limits: { cpus: "0.25", memory: 512M }
 
   nginx:
     deploy:
       resources:
-        limits:
-          cpus: "0.25"
-          memory: 256M
+        limits: { cpus: "0.25", memory: 256M }
