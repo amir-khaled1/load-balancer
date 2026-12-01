@@ -1,0 +1,34 @@
+{
+  "routes": {
+    "GET /health": 1,
+    "GET /posts/:id": 1,
+    "POST /posts": 2,
+    "POST /posts/:id": 4,
+    "GET /feed": 10
+  },
+  "default_route_n": 1,
+  "cold_start": {
+    "min_healthy_samples": 30,
+    "min_spread_coverage": 0.5,
+    "default_spread_coverage_when_zero_span": 1.0,
+    "min_alpha_ms": 0.0,
+    "max_alpha_ms": 2000.0,
+    "min_beta_ms_per_unit": 0,
+    "_comment_min_beta": "every unit of work takes between 0 and 0.1 ms/unit, backend[1] observed slopes are between 0.08 and 0.073",
+    "max_beta_ms_per_unit": 500.0
+  },
+  "window": {
+    "interval_seconds": 10,
+    "max_requests": 50,
+    "ring_buffer_capacity": 256
+  },
+  "baseline_update": {
+    "nudge_factor_gamma": 0.15,
+    "min_samples_to_fit": 10
+  },
+  "throttling": {
+    "max_predicted_cost_ms": 8.0,
+    "reject_status_code": 429,
+    "reject_during_cold_start": false
+  }
+}

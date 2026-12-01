@@ -1,0 +1,17 @@
+ngx_addon_name=ngx_http_baseline_lb_module
+HTTP_MODULES="$HTTP_MODULES ngx_http_baseline_lb_module"
+
+NGX_ADDON_SRCS="$NGX_ADDON_SRCS \
+    $ngx_addon_dir/lb_config/lb_config.c \
+    $ngx_addon_dir/lb_json/lb_json.c \
+    $ngx_addon_dir/lb_model/lb_model.c \
+    $ngx_addon_dir/lb_shm/lb_shm.c \
+    $ngx_addon_dir/ngx_http_baseline_lb_module.c"
+
+NGX_ADDON_DEPS="$NGX_ADDON_DEPS \
+    $ngx_addon_dir/lb_config/lb_config.h \
+    $ngx_addon_dir/lb_json/lb_json.h \
+    $ngx_addon_dir/lb_model/lb_model.h \
+    $ngx_addon_dir/lb_shm/lb_shm.h"
+
+CORE_INCS="$CORE_INCS $ngx_addon_dir $ngx_addon_dir/lb_config $ngx_addon_dir/lb_json $ngx_addon_dir/lb_model $ngx_addon_dir/lb_shm"
