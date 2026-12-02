@@ -13,6 +13,7 @@ typedef struct {
     ngx_uint_t chosen_backend;
     ngx_uint_t has_chosen_backend;
     ngx_uint_t inflight_held;
+    ngx_uint_t rejected;
     time_t     start_sec;
     ngx_msec_t start_msec;
 } lb_req_ctx_t;
@@ -92,6 +93,8 @@ lb_record_done(ngx_uint_t b_idx, double n, double lat_ms, ngx_uint_t healthy, ng
     ngx_shmtx_unlock(&st->mtx);
 }
 
+
+
 static ngx_int_t
 lb_access_handler(ngx_http_request_t *r)
 {
@@ -116,7 +119,7 @@ lb_access_handler(ngx_http_request_t *r)
             if (!b->healthy_peer) {
                 continue;
             }
-            if (b->cold_start_done || st->cfg.reject_during_cold_start) {
+            if ((b->cold_start_done && b->has_baseline) || st->cfg.reject_during_cold_start) {
                 any_ready = 1;
                 cost = lb_model_effective_cost_ms(b, &st->cfg, ctx->n);
                 if (cost < best_cost) {
@@ -129,6 +132,7 @@ lb_access_handler(ngx_http_request_t *r)
             ngx_uint_t status = st->cfg.reject_status_code
                                 ? st->cfg.reject_status_code
                                 : NGX_HTTP_TOO_MANY_REQUESTS;
+            ctx->rejected = 1;
             st->rejected_total++;
             if (st->cfg.telemetry_log) {
                 ngx_log_error(NGX_LOG_WARN, r->connection->log, 0,
@@ -145,84 +149,202 @@ lb_access_handler(ngx_http_request_t *r)
     return NGX_DECLINED;
 }
 
+static ngx_uint_t
+lb_peer_is_tried(const ngx_http_upstream_rr_peer_data_t *rrp, ngx_uint_t pos)
+{
+    ngx_uint_t n = pos / (8 * sizeof(uintptr_t));
+    uintptr_t  m = (uintptr_t) 1 << (pos % (8 * sizeof(uintptr_t)));
+
+    return (rrp->tried[n] & m) != 0;
+}
+
+static void
+lb_peer_mark_tried(ngx_http_upstream_rr_peer_data_t *rrp, ngx_uint_t pos)
+{
+    ngx_uint_t n = pos / (8 * sizeof(uintptr_t));
+    uintptr_t  m = (uintptr_t) 1 << (pos % (8 * sizeof(uintptr_t)));
+
+    rrp->tried[n] |= m;
+}
+
+static ngx_uint_t
+lb_peer_is_eligible(const ngx_http_upstream_rr_peers_t *peers,
+                    const ngx_http_upstream_rr_peer_t *peer,
+                    const ngx_http_upstream_rr_peer_data_t *rrp,
+                    ngx_uint_t pos, time_t now_sec)
+{
+    if (peer->down || lb_peer_is_tried(rrp, pos)) {
+        return 0;
+    }
+    if (peer->max_conns && peer->conns >= peer->max_conns) {
+        return 0;
+    }
+    if (!peers->single && peer->max_fails && peer->fails >= peer->max_fails
+        && (now_sec - peer->checked) <= peer->fail_timeout)
+    {
+        return 0;
+    }
+    return 1;
+}
+
 static ngx_int_t
 lb_get_peer(ngx_peer_connection_t *pc, void *data)
 {
-    lb_peer_data_t *lpd = data;
-    lb_shm_state_t *st = g_shm;
-    lb_req_ctx_t   *ctx;
-    ngx_int_t       rc;
-    ngx_uint_t      idx = 0, i, found = 0;
-    double          best_cost = 1e18, cost;
+    lb_peer_data_t                   *lpd = data;
+    lb_shm_state_t                   *st = g_shm;
+    lb_req_ctx_t                     *ctx;
+    ngx_http_upstream_rr_peer_data_t *rrp;
+    ngx_http_upstream_rr_peers_t     *peers;
+    ngx_http_upstream_rr_peer_t      *peer;
+    ngx_http_upstream_rr_peer_t      *chosen_peer = NULL;
+    ngx_uint_t                        chosen_pos = 0;
+    ngx_uint_t                        chosen_b_idx = 0;
+    ngx_http_upstream_rr_peer_t      *fallback_peer = NULL;
+    ngx_uint_t                        fallback_pos = 0;
+    ngx_uint_t                        fallback_b_idx = 0;
+    ngx_uint_t                        pos = 0;
+    ngx_uint_t                        eligible = 0;
+    ngx_uint_t                        uncalibrated = 0;
+    double                            best_cost = 1e18;
+    double                            best_fallback_cost = 1e18;
+    double                            cost;
+    double                            n_units;
+    time_t                            now_sec;
 
     ctx = lb_get_or_create_ctx(lpd->r, st ? &st->cfg : NULL);
     lb_release_inflight_if_held(ctx);
 
-    if (st) {
-        ngx_shmtx_lock(&st->mtx);
-        for (i = 0; i < st->num_backends; i++) {
-            const lb_backend_t *b = &st->backends[i];
-            if (!b->healthy_peer) {
-                continue;
-            }
-            if (b->cold_start_done && b->has_baseline) {
-                cost = lb_model_effective_cost_ms(b, &st->cfg, ctx ? ctx->n : 1.0);
-                if (!found || cost < best_cost) {
-                    best_cost = cost;
-                    idx = i;
-                    found = 1;
+    if (!st || !lpd->original_data) {
+        return lpd->original_get_peer(pc, lpd->original_data);
+    }
+
+    rrp = lpd->original_data;
+    peers = rrp->peers;
+    if (!peers || !peers->peer) {
+        return lpd->original_get_peer(pc, lpd->original_data);
+    }
+
+    n_units = ctx ? ctx->n : 1.0;
+    now_sec = ngx_time();
+
+    ngx_http_upstream_rr_peers_rlock(peers);
+    ngx_shmtx_lock(&st->mtx);
+
+    for (peer = peers->peer, pos = 0; peer; peer = peer->next, pos++) {
+        ngx_uint_t b_idx = 0;
+
+        if (!lb_peer_is_eligible(peers, peer, rrp, pos, now_sec)) {
+            continue;
+        }
+
+        if (peer->name.data && peer->name.len > 0 &&
+            lb_shm_register_peer(st, peer->name.data, peer->name.len,
+                                 lpd->r->connection->log, &b_idx) == NGX_OK)
+        {
+            const lb_backend_t *b = &st->backends[b_idx];
+
+            eligible++;
+            if (!b->cold_start_done || !b->has_baseline) {
+                uncalibrated++;
+            } else {
+                ngx_uint_t capped = (st->cfg.max_streak > 0 &&
+                                     st->streak_count >= st->cfg.max_streak &&
+                                     b_idx == st->streak_backend);
+
+                cost = lb_model_effective_cost_ms(b, &st->cfg, n_units);
+                if (!capped) {
+                    if (!chosen_peer || cost < best_cost) {
+                        best_cost = cost;
+                        chosen_peer = peer;
+                        chosen_pos = pos;
+                        chosen_b_idx = b_idx;
+                    }
+                } else {
+                    if (!fallback_peer || cost < best_fallback_cost) {
+                        best_fallback_cost = cost;
+                        fallback_peer = peer;
+                        fallback_pos = pos;
+                        fallback_b_idx = b_idx;
+                    }
                 }
             }
         }
-
-        if (found && ctx) {
-            ctx->chosen_backend = idx;
-            ctx->has_chosen_backend = 1;
-            st->backends[idx].in_flight++;
-            ctx->inflight_held = 1;
-            if (st->cfg.telemetry_log) {
-                ngx_log_error(NGX_LOG_NOTICE, lpd->r->connection->log, 0,
-                              "lb_telemetry: route uri=%V n=%.2f -> backend[%ui] (%s) eff_cost_ms=%.2f in_flight=%ui",
-                              &lpd->r->uri, ctx->n, idx, st->backends[idx].peer_id,
-                              best_cost, st->backends[idx].in_flight);
-            }
-        } else if (st->num_backends > 0) {
-            idx = st->rr_cursor % st->num_backends;
-            st->rr_cursor = (st->rr_cursor + 1) % st->num_backends;
-            if (ctx) {
-                ctx->chosen_backend = idx;
-                ctx->has_chosen_backend = 1;
-                st->backends[idx].in_flight++;
-                ctx->inflight_held = 1;
-            }
-        }
-        ngx_shmtx_unlock(&st->mtx);
     }
 
-    rc = lpd->original_get_peer(pc, lpd->original_data);
-    if (rc == NGX_OK && st && pc->name && pc->name->data && pc->name->len > 0) {
-        ngx_uint_t matched_idx;
-        ngx_shmtx_lock(&st->mtx);
-        if (ctx && ctx->inflight_held && ctx->chosen_backend < st->num_backends &&
-            st->backends[ctx->chosen_backend].in_flight > 0)
-        {
-            st->backends[ctx->chosen_backend].in_flight--;
-            ctx->inflight_held = 0;
-        }
-        if (lb_shm_register_peer(st, pc->name->data, pc->name->len,
-                                 lpd->r->connection->log, &matched_idx) == NGX_OK)
-        {
-            st->backends[matched_idx].in_flight++;
-            if (ctx) {
-                ctx->chosen_backend = matched_idx;
-                ctx->has_chosen_backend = 1;
-                ctx->inflight_held = 1;
+    if (eligible > 0 && (uncalibrated > 0 || (!chosen_peer && !fallback_peer))) {
+        ngx_uint_t pick = st->rr_cursor % eligible;
+        ngx_uint_t seen = 0;
+        st->rr_cursor = (st->rr_cursor + 1) % eligible;
+        chosen_peer = NULL;
+
+        for (peer = peers->peer, pos = 0; peer; peer = peer->next, pos++) {
+            ngx_uint_t b_idx = 0;
+
+            if (!lb_peer_is_eligible(peers, peer, rrp, pos, now_sec)) {
+                continue;
+            }
+            if (peer->name.data && peer->name.len > 0 &&
+                lb_shm_register_peer(st, peer->name.data, peer->name.len,
+                                     lpd->r->connection->log, &b_idx) == NGX_OK)
+            {
+                if (seen == pick) {
+                    chosen_peer = peer;
+                    chosen_pos = pos;
+                    chosen_b_idx = b_idx;
+                    best_cost = lb_model_effective_cost_ms(&st->backends[b_idx], &st->cfg, n_units);
+                    break;
+                }
+                seen++;
             }
         }
-        ngx_shmtx_unlock(&st->mtx);
+    } else if (!chosen_peer && fallback_peer) {
+        chosen_peer = fallback_peer;
+        chosen_pos = fallback_pos;
+        chosen_b_idx = fallback_b_idx;
+        best_cost = best_fallback_cost;
     }
 
-    return rc;
+    if (!chosen_peer) {
+        ngx_shmtx_unlock(&st->mtx);
+        ngx_http_upstream_rr_peers_unlock(peers);
+        return lpd->original_get_peer(pc, lpd->original_data);
+    }
+
+    if (st->streak_count > 0 && st->streak_backend == chosen_b_idx) {
+        st->streak_count++;
+    } else {
+        st->streak_backend = chosen_b_idx;
+        st->streak_count = 1;
+    }
+
+    if (ctx) {
+        ctx->chosen_backend = chosen_b_idx;
+        ctx->has_chosen_backend = 1;
+        st->backends[chosen_b_idx].in_flight++;
+        ctx->inflight_held = 1;
+        if (uncalibrated == 0 && st->cfg.telemetry_log) {
+            ngx_log_error(NGX_LOG_NOTICE, lpd->r->connection->log, 0,
+                          "lb_telemetry: route uri=%V n=%.2f -> backend[%ui] (%s) eff_cost_ms=%.2f in_flight=%ui",
+                          &lpd->r->uri, ctx->n, chosen_b_idx, st->backends[chosen_b_idx].peer_id,
+                          best_cost, st->backends[chosen_b_idx].in_flight);
+        }
+    }
+
+    ngx_shmtx_unlock(&st->mtx);
+
+    ngx_http_upstream_rr_peer_lock(peers, chosen_peer);
+    rrp->current = chosen_peer;
+    pc->sockaddr = chosen_peer->sockaddr;
+    pc->socklen = chosen_peer->socklen;
+    pc->name = &chosen_peer->name;
+    pc->cached = 0;
+    chosen_peer->conns++;
+    ngx_http_upstream_rr_peer_unlock(peers, chosen_peer);
+    ngx_http_upstream_rr_peers_unlock(peers);
+
+    lb_peer_mark_tried(rrp, chosen_pos);
+
+    return NGX_OK;
 }
 
 static void
@@ -307,6 +429,14 @@ lb_log_handler(ngx_http_request_t *r)
     ctx = ngx_http_get_module_ctx(r, ngx_http_baseline_lb_module);
     lb_release_inflight_if_held(ctx);
 
+    status = r->headers_out.status
+             ? r->headers_out.status
+             : (r->err_status ? r->err_status : 200);
+
+    if (status == NGX_HTTP_TOO_MANY_REQUESTS) {
+        return NGX_DECLINED;
+    }
+
     tp = ngx_timeofday();
     s_sec = ctx ? ctx->start_sec : r->start_sec;
     s_msec = ctx ? ctx->start_msec : r->start_msec;
@@ -335,9 +465,6 @@ lb_log_handler(ngx_http_request_t *r)
         ngx_shmtx_unlock(&st->mtx);
     }
 
-    status = r->headers_out.status
-             ? r->headers_out.status
-             : (r->err_status ? r->err_status : 200);
     healthy = (status < 500) ? 1 : 0;
 
     lb_record_done(b_idx, n, lat_ms, healthy, r->connection->log);
@@ -359,8 +486,13 @@ lb_on_timer(ngx_event_t *ev)
     if (st) {
         ngx_shmtx_lock(&st->mtx);
         for (i = 0; i < st->num_backends; i++) {
-            if ((now - st->backends[i].last_eval_ms) >= st->cfg.window_interval_ms) {
-                lb_model_evaluate(&st->backends[i], &st->cfg, now, ev->log, i);
+            lb_backend_t *b = &st->backends[i];
+            if ((now - b->last_eval_ms) >= st->cfg.window_interval_ms) {
+                if (b->window_reqs == 0) {
+                    b->last_eval_ms = now;
+                } else {
+                    lb_model_evaluate(b, &st->cfg, now, ev->log, i);
+                }
             }
         }
         ngx_shmtx_unlock(&st->mtx);

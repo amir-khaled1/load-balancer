@@ -14,7 +14,6 @@
     "min_alpha_ms": 0.0,
     "max_alpha_ms": 2000.0,
     "min_beta_ms_per_unit": 0,
-    "_comment_min_beta": "every unit of work takes between 0 and 0.1 ms/unit, backend[1] observed slopes are between 0.08 and 0.073",
     "max_beta_ms_per_unit": 500.0
   },
   "window": {
@@ -27,8 +26,9 @@
     "min_samples_to_fit": 10
   },
   "throttling": {
-    "max_predicted_cost_ms": 8.0,
+    "max_predicted_cost_ms": 12.0,
     "reject_status_code": 429,
-    "reject_during_cold_start": false
+    "reject_during_cold_start": false,
+    "max_streak": 10
   }
 }

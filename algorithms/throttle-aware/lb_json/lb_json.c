@@ -40,16 +40,28 @@ read_num(const char *p, double *out)
 static const char *
 skip_any(const char *p)
 {
-    int depth = 0, str = 0;
+    int depth = 0, str = 0, esc = 0;
     p = ws(p);
     while (*p) {
-        if (*p == '"' && (p == ws(p) || p[-1] != '\\')) str = !str;
-        else if (!str) {
-            if (*p == '{' || *p == '[') depth++;
-            else if (*p == '}' || *p == ']') {
+        if (str) {
+            if (esc) {
+                esc = 0;
+            } else if (*p == '\\') {
+                esc = 1;
+            } else if (*p == '"') {
+                str = 0;
+            }
+        } else {
+            if (*p == '"') {
+                str = 1;
+            } else if (*p == '{' || *p == '[') {
+                depth++;
+            } else if (*p == '}' || *p == ']') {
                 if (depth == 0) return p;
                 depth--;
-            } else if ((*p == ',' || *p == '}') && depth == 0) return p;
+            } else if (*p == ',' && depth == 0) {
+                return p;
+            }
         }
         p++;
     }
@@ -75,17 +87,36 @@ apply_param(lb_policy_cfg_t *cfg, const char *sec, const char *k, double v)
     } else if (!strcmp(sec, "baseline_update")) {
         if (!strcmp(k, "nudge_factor_gamma")) cfg->nudge_gamma = v;
         else if (!strcmp(k, "min_samples_to_fit")) cfg->min_fit_samples = (ngx_uint_t) v;
-    } else if (!strcmp(sec, "throttle")) {
+    } else if (!strcmp(sec, "throttle") || !strcmp(sec, "throttling")) {
         if (!strcmp(k, "max_predicted_cost_ms")) cfg->max_predicted_cost_ms = v;
         else if (!strcmp(k, "reject_status_code")) {
             ngx_uint_t code = (ngx_uint_t) v;
             if (code == NGX_HTTP_TOO_MANY_REQUESTS || code == NGX_HTTP_SERVICE_UNAVAILABLE) {
                 cfg->reject_status_code = code;
             }
+        } else if (!strcmp(k, "reject_during_cold_start")) {
+            cfg->reject_during_cold_start = (v != 0.0) ? 1 : 0;
         } else if (!strcmp(k, "telemetry_log")) {
             cfg->telemetry_log = (v != 0.0) ? 1 : 0;
+        } else if (!strcmp(k, "max_streak")) {
+            cfg->max_streak = (v >= 0.0) ? (ngx_uint_t) v : 0;
         }
     }
+}
+
+static const char *
+read_bool(const char *p, double *out)
+{
+    p = ws(p);
+    if (strncmp(p, "true", 4) == 0 && !isalnum((unsigned char) p[4]) && p[4] != '_') {
+        *out = 1.0;
+        return p + 4;
+    }
+    if (strncmp(p, "false", 5) == 0 && !isalnum((unsigned char) p[5]) && p[5] != '_') {
+        *out = 0.0;
+        return p + 5;
+    }
+    return NULL;
 }
 
 static const char *
@@ -105,13 +136,23 @@ parse_kv_object(lb_policy_cfg_t *cfg, const char *sec, const char *p)
         if (!p || *(p = ws(p)) != ':') return NULL;
         p = ws(p + 1);
 
-        if (*p == '{' || *p == '[') {
+        if (*p == '{' || *p == '[' || *p == '"') {
             p = skip_any(p);
         } else {
-            p = read_num(p, &v);
-            if (!p) return NULL;
-            if (!sec) lb_cfg_set_route(cfg, k, v);
-            else apply_param(cfg, sec, k, v);
+            const char *bp = sec ? read_bool(p, &v) : NULL;
+            if (bp) {
+                p = bp;
+                apply_param(cfg, sec, k, v);
+            } else {
+                p = read_num(p, &v);
+                if (!p) {
+                    fprintf(stderr, "lb_json_load: invalid value for key '%s' in section '%s'\n",
+                            k, sec ? sec : "routes");
+                    return NULL;
+                }
+                if (!sec) lb_cfg_set_route(cfg, k, v);
+                else apply_param(cfg, sec, k, v);
+            }
         }
 
         p = ws(p);
@@ -162,6 +203,7 @@ lb_json_load(lb_policy_cfg_t *cfg, const char *path)
 
     p = ws(buf);
     if (*p++ != '{') {
+        fprintf(stderr, "lb_json_load: expected '{' at root of %s\n", path);
         free(buf);
         return NGX_ERROR;
     }
@@ -171,6 +213,7 @@ lb_json_load(lb_policy_cfg_t *cfg, const char *path)
         if (*p == '}') break;
         p = read_str(p, k, sizeof(k));
         if (!p || *(p = ws(p)) != ':') {
+            fprintf(stderr, "lb_json_load: invalid key or missing ':' in %s\n", path);
             free(buf);
             return NGX_ERROR;
         }
@@ -180,11 +223,13 @@ lb_json_load(lb_policy_cfg_t *cfg, const char *path)
         else if (!strcmp(k, "default_route_n")) p = read_num(p, &cfg->default_n);
         else if (!strcmp(k, "max_predicted_cost_ms")) p = read_num(p, &cfg->max_predicted_cost_ms);
         else if (!strcmp(k, "cold_start") || !strcmp(k, "window") ||
-                 !strcmp(k, "baseline_update") || !strcmp(k, "throttle"))
+                 !strcmp(k, "baseline_update") || !strcmp(k, "throttle") ||
+                 !strcmp(k, "throttling"))
             p = parse_kv_object(cfg, k, p);
         else p = skip_any(p);
 
         if (!p) {
+            fprintf(stderr, "lb_json_load: failed while parsing '%s' in %s\n", k, path);
             free(buf);
             return NGX_ERROR;
         }
@@ -192,6 +237,7 @@ lb_json_load(lb_policy_cfg_t *cfg, const char *path)
         if (*p == ',') p++;
         else if (*p == '}') break;
         else {
+            fprintf(stderr, "lb_json_load: expected ',' or '}' after '%s' in %s\n", k, path);
             free(buf);
             return NGX_ERROR;
         }

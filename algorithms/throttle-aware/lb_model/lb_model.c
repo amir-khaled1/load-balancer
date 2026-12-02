@@ -111,6 +111,9 @@ lb_model_evaluate(lb_backend_t *b, const lb_policy_cfg_t *cfg, ngx_msec_t now_ms
             if (fit_rc != NGX_OK) {
                 hold_reason = "fit_ols_failed";
             } else {
+                if (fb < 0.0) {
+                    fb = 0.0;
+                }
                 params_ok = valid_params(fa, fb, cfg);
                 if (!params_ok) {
                     hold_reason = "valid_params_failed";
@@ -126,6 +129,9 @@ lb_model_evaluate(lb_backend_t *b, const lb_policy_cfg_t *cfg, ngx_msec_t now_ms
     } else {
         fit_rc = fit_ols(b, cap, cfg->window_max_reqs, cfg->min_fit_samples, &fa, &fb);
         if (fit_rc == NGX_OK) {
+            if (fb < 0.0) {
+                fb = 0.0;
+            }
             params_ok = valid_params(fa, fb, cfg);
             if (params_ok) {
                 if (!b->has_baseline) {
@@ -168,7 +174,7 @@ double
 lb_model_predict_ms(const lb_backend_t *b, const lb_policy_cfg_t *cfg, double n)
 {
     double alpha = b->has_baseline ? b->alpha_ms : 0.0;
-    double beta  = b->has_baseline ? b->beta_ms_per_unit : cfg->default_n;
+    double beta  = b->has_baseline ? b->beta_ms_per_unit : cfg->min_beta;
     double pred  = alpha + beta * n;
 
     return (pred < 0.0) ? 0.0 : pred;

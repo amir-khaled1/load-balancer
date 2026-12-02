@@ -44,6 +44,7 @@ typedef struct {
     ngx_uint_t reject_status_code;
     ngx_uint_t reject_during_cold_start;
     ngx_uint_t telemetry_log;
+    ngx_uint_t max_streak;
 } lb_policy_cfg_t;
 
 void        lb_cfg_set_defaults(lb_policy_cfg_t *cfg);

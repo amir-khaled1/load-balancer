@@ -14,6 +14,8 @@ typedef struct {
     ngx_uint_t      num_backends;
     ngx_uint_t      rr_cursor;
     ngx_uint_t      rejected_total;
+    ngx_uint_t      streak_backend;
+    ngx_uint_t      streak_count;
     lb_backend_t    backends[LB_MAX_BACKENDS];
 } lb_shm_state_t;
 

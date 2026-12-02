@@ -54,6 +54,7 @@ services:
       build:
         context: ./algorithms/throttle-aware
         dockerfile: Dockerfile
+      restart: unless-stopped
       environment:
         LB_CONFIG_PATH: /etc/nginx/lb_config.json
       volumes:

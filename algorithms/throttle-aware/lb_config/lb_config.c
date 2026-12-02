@@ -75,6 +75,7 @@ lb_cfg_set_defaults(lb_policy_cfg_t *cfg)
     cfg->reject_status_code = NGX_HTTP_TOO_MANY_REQUESTS; /* 429 */
     cfg->reject_during_cold_start = 0;
     cfg->telemetry_log = 1;
+    cfg->max_streak = 10;
 }
 
 const char *

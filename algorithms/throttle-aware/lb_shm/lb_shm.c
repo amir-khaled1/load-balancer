@@ -96,7 +96,7 @@ lb_shm_register_peer(lb_shm_state_t *st, const u_char *name_data, size_t name_le
     b = &st->backends[idx];
     ngx_memzero(b, sizeof(*b));
 
-    copy_len = (name_len < LB_PEER_NAME_MAX - 1) ? name_len : (LB_PEER_NAME_MAX - 1);
+    copy_len = (name_len < sizeof(b->peer_id) - 1) ? name_len : (sizeof(b->peer_id) - 1);
     ngx_memcpy(b->peer_id, name_data, copy_len);
     b->peer_id[copy_len] = '\0';
 
