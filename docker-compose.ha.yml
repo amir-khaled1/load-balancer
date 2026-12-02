@@ -1,0 +1,101 @@
+# Redondance du répartiteur (Keepalived / VRRP), surcouche de docker-compose.yml
+#   docker compose -f docker-compose.yml -f docker-compose.ha.yml up -d --build
+# lb1 (actif) et lb2 (secours, copie de nginx via extends) partagent la VIP 172.30.0.100.
+# Réglages à comparer (shell ou .env) : VRRP_VERSION, VRRP_ADVERT_INT, VRRP_PREEMPT, CHECK_WEIGHT.
+# Plan d'adressage et explications : ha/README.md
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+          gateway: 172.30.0.1
+          # adresses automatiques (instances api) hors des adresses fixes et de la VIP
+          ip_range: 172.30.0.128/25
+
+x-keepalived: &keepalived
+  build: ./ha/keepalived
+  init: true
+  restart: unless-stopped
+  # poser la VIP, émettre VRRP (protocole IP 112) et les ARP gratuits
+  cap_add: [NET_ADMIN, NET_BROADCAST, NET_RAW]
+
+x-vrrp-env: &vrrp-env
+  VRRP_VIP: 172.30.0.100/24
+  VRRP_ROUTER_ID: "51"
+  VRRP_VERSION: ${VRRP_VERSION:-2}
+  VRRP_ADVERT_INT: ${VRRP_ADVERT_INT:-1}
+  VRRP_PREEMPT: ${VRRP_PREEMPT:-true}
+  CHECK_URL: http://127.0.0.1/nginx_status
+  CHECK_WEIGHT: ${CHECK_WEIGHT:-0}
+  # si le multicast ne passe pas : VRRP_UNICAST_PEER: <IP du pair>
+
+services:
+  postgres:
+    networks:
+      default:
+        ipv4_address: 172.30.0.10
+
+  # lb1 : répartiteur actif
+  nginx:
+    hostname: lb1                    # renvoyé dans l'en-tête X-LB
+    ports: !override
+      - "8081:80"                    # accès direct à lb1 (diagnostic), pas via la VIP
+    networks:
+      default:
+        ipv4_address: 172.30.0.11
+
+  keepalived1:
+    <<: *keepalived
+    network_mode: "service:nginx"    # même pile réseau que lb1
+    environment:
+      <<: *vrrp-env
+      VRRP_NAME: lb1
+      VRRP_STATE: MASTER
+      VRRP_PRIORITY: "150"
+
+  # lb2 : répartiteur de secours
+  nginx2:
+    extends:
+      file: docker-compose.yml
+      service: nginx
+    hostname: lb2
+    ports: !override
+      - "8082:80"
+    networks:
+      default:
+        ipv4_address: 172.30.0.12
+
+  keepalived2:
+    <<: *keepalived
+    network_mode: "service:nginx2"
+    environment:
+      <<: *vrrp-env
+      VRRP_NAME: lb2
+      VRRP_STATE: BACKUP
+      VRRP_PRIORITY: "100"
+
+  # outils de test : sonde et capture depuis le segment des répartiteurs
+  client:
+    build: ./ha/client
+    hostname: client
+    cap_add: [NET_ADMIN, NET_RAW]    # tcpdump
+    volumes:
+      - ./ha/captures:/captures
+    networks:
+      default:
+        ipv4_address: 172.30.0.200
+
+  # k6 à travers la VIP : docker compose ... run --rm -e SCENARIO=S1 k6
+  k6:
+    image: grafana/k6:latest
+    profiles: ["tools"]
+    working_dir: /scripts
+    volumes:
+      - ./k6:/scripts:ro
+    environment:
+      BASE_URL: http://172.30.0.100
+    command: ["run", "main.ts"]
+    networks:
+      default:
+        ipv4_address: 172.30.0.201
