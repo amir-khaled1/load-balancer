@@ -89,6 +89,12 @@ apply_param(lb_policy_cfg_t *cfg, const char *sec, const char *k, double v)
         else if (!strcmp(k, "min_samples_to_fit")) cfg->min_fit_samples = (ngx_uint_t) v;
     } else if (!strcmp(sec, "throttle") || !strcmp(sec, "throttling")) {
         if (!strcmp(k, "max_predicted_cost_ms")) cfg->max_predicted_cost_ms = v;
+        else if (!strcmp(k, "min_threshold_ms")) cfg->min_threshold_ms = v;
+        else if (!strcmp(k, "max_threshold_ms")) cfg->max_threshold_ms = v;
+        else if (!strcmp(k, "reject_streak_limit")) cfg->reject_streak_limit = (v >= 0.0) ? (ngx_uint_t) v : 0;
+        else if (!strcmp(k, "threshold_step_ms")) cfg->threshold_step_ms = (v > 0.0) ? v : 0.0;
+        else if (!strcmp(k, "max_flight")) cfg->max_flight = (v >= 0.0) ? (ngx_uint_t) v : 0;
+        else if (!strcmp(k, "min_flight")) cfg->min_flight = (v >= 0.0) ? (ngx_uint_t) v : 0;
         else if (!strcmp(k, "reject_status_code")) {
             ngx_uint_t code = (ngx_uint_t) v;
             if (code == NGX_HTTP_TOO_MANY_REQUESTS || code == NGX_HTTP_SERVICE_UNAVAILABLE) {

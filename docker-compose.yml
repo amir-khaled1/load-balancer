@@ -58,7 +58,7 @@ services:
       environment:
         LB_CONFIG_PATH: /etc/nginx/lb_config.json
       volumes:
-        - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+        - ./algorithms/throttle-aware/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
         - ./algorithms/throttle-aware/config.json:/etc/nginx/lb_config.json:ro
       depends_on:
         api:

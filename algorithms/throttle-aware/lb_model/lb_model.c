@@ -1,4 +1,3 @@
-
 #include "lb_model.h"
 #include <math.h>
 
@@ -169,7 +168,6 @@ lb_model_evaluate(lb_backend_t *b, const lb_policy_cfg_t *cfg, ngx_msec_t now_ms
     b->last_eval_ms = now_ms;
 }
 
-
 double
 lb_model_predict_ms(const lb_backend_t *b, const lb_policy_cfg_t *cfg, double n)
 {
@@ -184,7 +182,10 @@ double
 lb_model_effective_cost_ms(const lb_backend_t *b, const lb_policy_cfg_t *cfg, double n)
 {
     double base = lb_model_predict_ms(b, cfg, n);
-    double load_factor = 1.0 + (double) b->in_flight;
+    double u = (cfg->max_flight > 0)
+               ? ((double) b->in_flight / (double) cfg->max_flight)
+               : (double) b->in_flight;
+    double load_factor = 1.0 + u;
 
     return base * load_factor;
 }

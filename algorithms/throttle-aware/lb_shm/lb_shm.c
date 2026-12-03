@@ -6,6 +6,7 @@ lb_shm_init_zone(ngx_shm_zone_t *shm_zone, void *data)
 {
     ngx_slab_pool_t *pool;
     lb_shm_state_t  *st;
+    ngx_msec_t       now = (ngx_msec_t) ngx_current_msec;
 
     if (data) {
         shm_zone->data = data;
@@ -29,6 +30,20 @@ lb_shm_init_zone(ngx_shm_zone_t *shm_zone, void *data)
     }
 #endif
 
+    double init_thresh = st->cfg.max_predicted_cost_ms;
+
+    if (st->cfg.min_threshold_ms > 0.0 && init_thresh < st->cfg.min_threshold_ms) {
+        init_thresh = st->cfg.min_threshold_ms;
+    }
+    if (st->cfg.max_threshold_ms > 0.0 && init_thresh > st->cfg.max_threshold_ms) {
+        init_thresh = st->cfg.max_threshold_ms;
+    }
+    st->eff_max_predicted_cost_ms = init_thresh;
+    
+    st->consecutive_rejects = 0;
+    st->window_rejects = 0;
+    st->last_thresh_eval_ms = now;
+    st->thresh_cooldown_until_ms = 0;
     st->num_backends = 0;
     st->rr_cursor = 0;
     st->rejected_total = 0;

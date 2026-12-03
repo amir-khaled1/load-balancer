@@ -41,6 +41,12 @@ typedef struct {
 
     /* Throttling / rejection & telemetry settings */
     double     max_predicted_cost_ms;
+    double     min_threshold_ms;
+    double     max_threshold_ms;
+    ngx_uint_t reject_streak_limit;
+    double     threshold_step_ms;
+    ngx_uint_t max_flight;
+    ngx_uint_t min_flight;
     ngx_uint_t reject_status_code;
     ngx_uint_t reject_during_cold_start;
     ngx_uint_t telemetry_log;
@@ -54,7 +60,3 @@ const char *lb_cfg_path(void);
 double      lb_cfg_resolve_n(ngx_http_request_t *r, const lb_policy_cfg_t *cfg);
 
 #endif
-
-
-
-

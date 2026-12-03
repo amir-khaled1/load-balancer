@@ -28,6 +28,61 @@ typedef struct {
 extern ngx_module_t ngx_http_baseline_lb_module;
 static lb_shm_state_t *g_shm = NULL;
 
+static double
+lb_clamp_threshold(const lb_policy_cfg_t *cfg, double val)
+{
+    if (val < 0.0) {
+        val = 0.0;
+    }
+    if (cfg->min_threshold_ms > 0.0 && val < cfg->min_threshold_ms) {
+        val = cfg->min_threshold_ms;
+    }
+    if (cfg->max_threshold_ms > 0.0 && val > cfg->max_threshold_ms) {
+        val = cfg->max_threshold_ms;
+    }
+    return val;
+}
+
+static void
+lb_eval_dynamic_threshold_window(lb_shm_state_t *st, ngx_msec_t now, ngx_log_t *log)
+{
+    ngx_uint_t i, low_flight = 1, active_backends = 0;
+    double     prev, next;
+
+    if ((now - st->last_thresh_eval_ms) < st->cfg.window_interval_ms) {
+        return;
+    }
+
+    for (i = 0; i < st->num_backends; i++) {
+        const lb_backend_t *b = &st->backends[i];
+        if (!b->healthy_peer) {
+            continue;
+        }
+        active_backends++;
+        if (b->in_flight > st->cfg.min_flight) {
+            low_flight = 0;
+        }
+    }
+
+    if (st->window_rejects == 0 && active_backends > 0 && low_flight &&
+        now >= st->thresh_cooldown_until_ms && st->cfg.threshold_step_ms > 0.0)
+    {
+        prev = st->eff_max_predicted_cost_ms;
+        next = lb_clamp_threshold(&st->cfg, prev - st->cfg.threshold_step_ms);
+        if (next < prev) {
+            st->eff_max_predicted_cost_ms = next;
+            if (log && st->cfg.telemetry_log) {
+                ngx_log_error(NGX_LOG_NOTICE, log, 0,
+                              "lb_telemetry: threshold_decrease %.2fms -> %.2fms (min_flight=%ui window_rejects=0)",
+                              prev, st->eff_max_predicted_cost_ms, st->cfg.min_flight);
+            }
+        }
+    }
+
+    st->window_rejects = 0;
+    st->last_thresh_eval_ms = now;
+}
+
 static lb_req_ctx_t *
 lb_get_or_create_ctx(ngx_http_request_t *r, const lb_policy_cfg_t *cfg)
 {
@@ -93,15 +148,14 @@ lb_record_done(ngx_uint_t b_idx, double n, double lat_ms, ngx_uint_t healthy, ng
     ngx_shmtx_unlock(&st->mtx);
 }
 
-
-
 static ngx_int_t
 lb_access_handler(ngx_http_request_t *r)
 {
     lb_shm_state_t *st = g_shm;
     lb_req_ctx_t   *ctx;
     ngx_uint_t      i, any_ready = 0;
-    double          best_cost = 1e18, cost;
+    double          best_cost = 1e18, cost, active_thresh;
+    ngx_msec_t      now = (ngx_msec_t) ngx_current_msec;
 
     if (!st || r->main != r) {
         return NGX_DECLINED;
@@ -113,7 +167,11 @@ lb_access_handler(ngx_http_request_t *r)
     }
 
     ngx_shmtx_lock(&st->mtx);
-    if (st->num_backends > 0 && st->cfg.max_predicted_cost_ms > 0.0) {
+    active_thresh = (st->eff_max_predicted_cost_ms > 0.0)
+                    ? st->eff_max_predicted_cost_ms
+                    : st->cfg.max_predicted_cost_ms;
+
+    if (st->num_backends > 0 && active_thresh > 0.0) {
         for (i = 0; i < st->num_backends; i++) {
             const lb_backend_t *b = &st->backends[i];
             if (!b->healthy_peer) {
@@ -128,22 +186,45 @@ lb_access_handler(ngx_http_request_t *r)
             }
         }
 
-        if (any_ready && best_cost > st->cfg.max_predicted_cost_ms) {
+        if (any_ready && best_cost > active_thresh) {
             ngx_uint_t status = st->cfg.reject_status_code
                                 ? st->cfg.reject_status_code
                                 : NGX_HTTP_TOO_MANY_REQUESTS;
+            double prev_thresh = active_thresh;
+
             ctx->rejected = 1;
             st->rejected_total++;
+            st->consecutive_rejects++;
+            st->window_rejects++;
+
+            if (st->cfg.reject_streak_limit > 0 &&
+                st->consecutive_rejects >= st->cfg.reject_streak_limit &&
+                st->cfg.threshold_step_ms > 0.0)
+            {
+                st->eff_max_predicted_cost_ms = lb_clamp_threshold(
+                    &st->cfg, active_thresh + st->cfg.threshold_step_ms);
+                st->consecutive_rejects = 0;
+                st->thresh_cooldown_until_ms = now + st->cfg.window_interval_ms;
+
+                if (st->cfg.telemetry_log) {
+                    ngx_log_error(NGX_LOG_NOTICE, r->connection->log, 0,
+                                  "lb_telemetry: threshold_increase %.2fms -> %.2fms after %ui consecutive rejects",
+                                  prev_thresh, st->eff_max_predicted_cost_ms, st->cfg.reject_streak_limit);
+                }
+            }
+
             if (st->cfg.telemetry_log) {
                 ngx_log_error(NGX_LOG_WARN, r->connection->log, 0,
                               "lb_telemetry: rejected uri=%V n=%.2f best_cost_ms=%.2f threshold_ms=%.2f status=%ui total_rejected=%ui",
-                              &r->uri, ctx->n, best_cost, st->cfg.max_predicted_cost_ms,
+                              &r->uri, ctx->n, best_cost, active_thresh,
                               status, st->rejected_total);
             }
             ngx_shmtx_unlock(&st->mtx);
             return status;
         }
     }
+
+    st->consecutive_rejects = 0;
     ngx_shmtx_unlock(&st->mtx);
 
     return NGX_DECLINED;
@@ -495,6 +576,7 @@ lb_on_timer(ngx_event_t *ev)
                 }
             }
         }
+        lb_eval_dynamic_threshold_window(st, now, ev->log);
         ngx_shmtx_unlock(&st->mtx);
     }
     ngx_add_timer(&mcf->timer, 1000);

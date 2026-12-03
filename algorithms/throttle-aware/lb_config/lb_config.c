@@ -1,4 +1,3 @@
-
 #include "lb_config.h"
 #include <stdlib.h>
 #include <string.h>
@@ -71,7 +70,13 @@ lb_cfg_set_defaults(lb_policy_cfg_t *cfg)
     cfg->nudge_gamma = 0.15;
     cfg->min_fit_samples = 10;
 
-    cfg->max_predicted_cost_ms = 250.0;
+    cfg->max_predicted_cost_ms = 12.0;
+    cfg->min_threshold_ms = 8.0;
+    cfg->max_threshold_ms = 20.0;
+    cfg->reject_streak_limit = 10;
+    cfg->threshold_step_ms = 1.0;
+    cfg->max_flight = 8;
+    cfg->min_flight = 1;
     cfg->reject_status_code = NGX_HTTP_TOO_MANY_REQUESTS; /* 429 */
     cfg->reject_during_cold_start = 0;
     cfg->telemetry_log = 1;

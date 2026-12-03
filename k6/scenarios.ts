@@ -13,7 +13,7 @@ const SCENARIO_CONFIGS: Record<string, Options['scenarios']> = {
     baseline: {
       executor: 'ramping-vus',
       startVUs: 10,
-      stages: [{ duration: '3m', target: 150 }],
+      stages: [{ duration: '3m', target: 300 }],
       gracefulRampDown: '10s',
     },
   },

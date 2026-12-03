@@ -102,6 +102,18 @@ fi
     next
   }
 
+  match($0, /lb_telemetry: threshold_(increase|decrease) ([0-9.]+)ms[[:space:]]*->[[:space:]]*([0-9.]+)ms( \(min_flight=([0-9]+) window_rejects=([0-9]+)\))?/, m) {
+    dir = (m[1] == "increase") ? "UP  " : "DOWN"
+    if (m[5] != "" && m[6] != "") {
+      printf "%s [THRESHOLD] %s %sms -> %sms (min_flight=%s window_rejects=%s)\n",
+             ts, dir, m[2], m[3], m[5], m[6]
+    } else {
+      printf "%s [THRESHOLD] %s %sms -> %sms\n", ts, dir, m[2], m[3]
+    }
+    threshold_cnt++
+    next
+  }
+
   /lb_telemetry:/ {
     printf "%s [OTHER]    %s\n", ts, $0
   }
@@ -110,8 +122,8 @@ fi
     printf "\n==================================================================\n"
     printf " ENDPOINT ROUTED vs. REFUSED REPORT\n"
     printf "==================================================================\n"
-    printf "Total [ROUTE]: %d | Total [REJECT]: %d | Total Telemetry Decisions: %d\n\n",
-           route_cnt + 0, reject_cnt + 0, (route_cnt + reject_cnt)
+    printf "Total [ROUTE]: %d | Total [REJECT]: %d | Total [THRESHOLD]: %d | Total Telemetry Decisions: %d\n\n",
+           route_cnt + 0, reject_cnt + 0, threshold_cnt + 0, (route_cnt + reject_cnt)
 
     printf "%-22s %8s %8s %9s", "ENDPOINT", "TOTAL", "REFUSED", "REFUSED%"
     for (b in backends) {
@@ -145,7 +157,7 @@ fi
       printf "\n"
     }
 
-    printf "%-22s %8d %8d %8.2f%%\n",
+    printf "%-22s %8s %8s %9s\n",
            "----------------------", "--------", "--------", "---------"
     grand_pct = (grand_tot > 0) ? (grand_ref * 100.0 / grand_tot) : 0.0
     printf "%-22s %8d %8d %8.2f%%", "TOTAL", grand_tot + 0, grand_ref + 0, grand_pct

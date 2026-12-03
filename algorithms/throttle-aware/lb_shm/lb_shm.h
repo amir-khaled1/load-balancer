@@ -11,6 +11,11 @@ typedef struct {
     ngx_shmtx_sh_t  lock;
     ngx_shmtx_t     mtx;
     lb_policy_cfg_t cfg;
+    double          eff_max_predicted_cost_ms;
+    ngx_uint_t      consecutive_rejects;
+    ngx_uint_t      window_rejects;
+    ngx_msec_t      last_thresh_eval_ms;
+    ngx_msec_t      thresh_cooldown_until_ms;
     ngx_uint_t      num_backends;
     ngx_uint_t      rr_cursor;
     ngx_uint_t      rejected_total;
