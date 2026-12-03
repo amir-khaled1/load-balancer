@@ -4,7 +4,7 @@
 - Work varies by endpoint and backend: Requests have different weights (n), and each backend has its own baseline intercept (alpha) and per-unit slope (beta), so identical health status or raw request counts can hide very different queue pressure.
 
 ### 2. How does the algorithm work
-![Alt text](algo.png)
+![Alt text](pics/algo.png)
 
 What goes IN and what comes OUT of a routing decision:
 - **Inputs (IN):**
@@ -28,6 +28,34 @@ What goes IN and what comes OUT of a routing decision:
 - Latency percentiles and skewness: P50, P95, P99, max, and sample skewness to see if tail latency and right-skew are under control.
 - 429 refusals by endpoint: Confirming expensive requests (like GET /feed, n = 10) take the load-shedding hit while simple n = 1 requests (like GET /posts/<id>) mostly get through.
 - Model parameters and in-flight counts: Tracking alpha, beta, cold-start completion, and in-flight requests per backend to spot drift or saturation early.
+
+
+### 5. RESULTS
+
+**150 VUs:**
+
+
+
+![Alt text](pics/results_150/part1.png)
+![Alt text](pics/results_150/part2.png)
+
+> **Results**
+![Alt text](pics/results_150/results_150.png)
+
+
+**300 VUs:**
+
+
+
+![Alt text](pics/results_300/part1.png)
+![Alt text](pics/results_300/part2.png)
+
+> **Results**
+![Alt text](pics/results_300/results_300.png)
+
+
+
+
 
 
 **HOW TO RUN**
