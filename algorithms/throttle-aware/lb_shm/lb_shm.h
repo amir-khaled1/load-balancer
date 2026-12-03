@@ -6,13 +6,14 @@
 #include "lb_model.h"
 
 #define LB_MAX_BACKENDS 16
+#define LB_ROUTE_STREAK_SLOTS 6 /* 0..4: 5 known routes, 5: fallback/other */
 
 typedef struct {
     ngx_shmtx_sh_t  lock;
     ngx_shmtx_t     mtx;
     lb_policy_cfg_t cfg;
     double          eff_max_predicted_cost_ms;
-    ngx_uint_t      consecutive_rejects;
+    ngx_uint_t      route_reject_streaks[LB_ROUTE_STREAK_SLOTS];
     ngx_uint_t      window_rejects;
     ngx_msec_t      last_thresh_eval_ms;
     ngx_msec_t      thresh_cooldown_until_ms;
@@ -22,6 +23,8 @@ typedef struct {
     ngx_uint_t      streak_backend;
     ngx_uint_t      streak_count;
     lb_backend_t    backends[LB_MAX_BACKENDS];
+    ngx_uint_t      rr_window_active;
+    ngx_uint_t      rr_fallback_pending;
 } lb_shm_state_t;
 
 ngx_int_t lb_shm_init_zone(ngx_shm_zone_t *shm_zone, void *data);

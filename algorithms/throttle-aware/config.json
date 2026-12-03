@@ -3,8 +3,8 @@
     "GET /health": 1,
     "GET /posts/:id": 1,
     "GET /feed": 5,
-    "POST /posts": 8,
-    "POST /posts/:id": 10
+    "POST /posts": 7,
+    "POST /posts/:id": 5
   },
   "default_route_n": 1,
   "cold_start": {
@@ -36,7 +36,8 @@
     "min_flight": 1,
     "reject_status_code": 429,
     "reject_during_cold_start": false,
-    "max_streak": 10
+    "max_streak": 10,
+    "rr_fallback_reject_share": 0.05
   }
 
 }

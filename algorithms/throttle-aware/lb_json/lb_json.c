@@ -106,6 +106,14 @@ apply_param(lb_policy_cfg_t *cfg, const char *sec, const char *k, double v)
             cfg->telemetry_log = (v != 0.0) ? 1 : 0;
         } else if (!strcmp(k, "max_streak")) {
             cfg->max_streak = (v >= 0.0) ? (ngx_uint_t) v : 0;
+        } else if (!strcmp(k, "rr_fallback_reject_share")) {
+            if (v < 0.0) {
+                cfg->rr_fallback_reject_share = 0.0;
+            } else if (v > 1.0) {
+                cfg->rr_fallback_reject_share = 1.0;
+            } else {
+                cfg->rr_fallback_reject_share = v;
+            }
         }
     }
 }

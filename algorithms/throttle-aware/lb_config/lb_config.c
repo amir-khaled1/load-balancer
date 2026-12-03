@@ -81,6 +81,7 @@ lb_cfg_set_defaults(lb_policy_cfg_t *cfg)
     cfg->reject_during_cold_start = 0;
     cfg->telemetry_log = 1;
     cfg->max_streak = 10;
+    cfg->rr_fallback_reject_share = 0.0;
 }
 
 const char *
@@ -131,4 +132,31 @@ lb_cfg_resolve_n(ngx_http_request_t *r, const lb_policy_cfg_t *cfg)
         }
     }
     return cfg->default_n;
+}
+
+ngx_uint_t
+lb_cfg_resolve_route_idx(ngx_http_request_t *r)
+{
+    char norm[256];
+    char key[280];
+
+    normalize_path(&r->uri, norm, sizeof(norm));
+    snprintf(key, sizeof(key), "%.*s %s", (int) r->method_name.len, r->method_name.data, norm);
+
+    if (strcmp(key, "GET /health") == 0) {
+        return 0;
+    }
+    if (strcmp(key, "GET /posts/:id") == 0) {
+        return 1;
+    }
+    if (strcmp(key, "GET /feed") == 0) {
+        return 2;
+    }
+    if (strcmp(key, "POST /posts") == 0) {
+        return 3;
+    }
+    if (strcmp(key, "POST /posts/:id") == 0) {
+        return 4;
+    }
+    return 5;
 }

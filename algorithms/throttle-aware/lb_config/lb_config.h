@@ -51,6 +51,7 @@ typedef struct {
     ngx_uint_t reject_during_cold_start;
     ngx_uint_t telemetry_log;
     ngx_uint_t max_streak;
+    double rr_fallback_reject_share;
 } lb_policy_cfg_t;
 
 void        lb_cfg_set_defaults(lb_policy_cfg_t *cfg);
@@ -58,5 +59,6 @@ void        lb_cfg_set_route(lb_policy_cfg_t *cfg, const char *key, double n);
 void        lb_cfg_recompute_bounds(lb_policy_cfg_t *cfg);
 const char *lb_cfg_path(void);
 double      lb_cfg_resolve_n(ngx_http_request_t *r, const lb_policy_cfg_t *cfg);
+ngx_uint_t lb_cfg_resolve_route_idx(ngx_http_request_t *r);
 
 #endif

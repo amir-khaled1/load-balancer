@@ -39,8 +39,8 @@ lb_shm_init_zone(ngx_shm_zone_t *shm_zone, void *data)
         init_thresh = st->cfg.max_threshold_ms;
     }
     st->eff_max_predicted_cost_ms = init_thresh;
-    
-    st->consecutive_rejects = 0;
+
+    ngx_memzero(st->route_reject_streaks, sizeof(st->route_reject_streaks));
     st->window_rejects = 0;
     st->last_thresh_eval_ms = now;
     st->thresh_cooldown_until_ms = 0;
