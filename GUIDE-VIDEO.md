@@ -40,9 +40,12 @@ S'il affiche une ligne **ERREUR**, il dit quoi faire.
 ## 2. Ce qu'on montre (à savoir pour commenter)
 
 - nginx répartit les requêtes entre **3 instances** du backend : backend1, backend2, backend3.
-- **backend3 a 2 fois moins de CPU** que les autres. C'est voulu : un bon algo doit s'en rendre compte.
-- Chaque test envoie **la même charge** (200 requêtes/s pendant 60 s) avec le même mélange :
-  55 % lecture du fil, 25 % lecture d'un post, 15 % réactions, 5 % nouveaux posts.
+- **backend3 a 2 fois moins de CPU** que les autres, comme une machine plus ancienne dans un parc.
+- Chaque test est une **montée en charge** : le trafic monte de 50 à 1 500 requêtes/s en 90 s,
+  avec le même mélange : 55 % lecture du fil, 25 % lecture d'un post, 15 % réactions, 5 % nouveaux posts.
+- **L'idée à faire passer** : à faible trafic, tous les algos se valent. La différence apparaît
+  quand le trafic approche la capacité des serveurs : on regarde **à quel moment chaque algo décroche**
+  (la latence s'envole sur le tableau de bord).
 
 | Algo | En une phrase |
 |---|---|
@@ -73,7 +76,9 @@ S'il affiche une ligne **ERREUR**, il dit quoi faire.
 - **Terminal 2** : `bash scripts/live-dist.sh` (laisser tourner, Ctrl+C pour quitter)
 - **Terminal 3** : `docker stats`
 - **Navigateur** : `http://localhost:5665` — la page n'existe que **pendant** un test :
-  l'actualiser juste après avoir lancé chaque algo.
+  l'ouvrir juste après avoir lancé chaque algo.
+  **À la fin du test, fermer cet onglet** : k6 attend que l'onglet soit fermé avant de se terminer
+  et d'afficher la répartition (sinon le terminal semble bloqué).
 
 Agrandir la police des terminaux (sinon illisible en vidéo).
 Faire une répétition complète **sans enregistrer** avant.
@@ -87,7 +92,11 @@ nginx devant 3 backends, backend3 deux fois plus lent, même charge pour chaque 
 
 ### Un algo à la fois (environ 1 min 30 chacun)
 
-Dans le terminal 1, une seule commande par algo :
+Dans le terminal 1, une commande par algo, **une à la fois** :
+taper la commande, ouvrir `localhost:5665`, commenter pendant le test (90 s),
+**fermer l'onglet** quand la barre de progression est pleine,
+attendre que la répartition s'affiche, puis passer à la suivante.
+**Ne pas coller les 6 lignes d'un coup.**
 
 ```bash
 bash scripts/demo.sh round_robin
@@ -98,14 +107,19 @@ bash scripts/demo.sh least_conn_weighted
 bash scripts/demo.sh hybrid
 ```
 
-Chaque commande bascule nginx sur l'algo, lance le test de 60 s, puis affiche
+Chaque commande bascule nginx sur l'algo, lance la montée en charge (90 s), puis affiche
 le % de requêtes reçues par chaque backend.
+
+Sur le tableau de bord, regarder surtout le graphique **Request duration** (latence) en même
+temps que **Request rate** (trafic) : noter à quel trafic la latence commence à grimper.
 
 Quoi montrer et dire :
 
-1. **round_robin** — 33 / 33 / 33, mais backend3 est à fond dans `docker stats`, la latence monte sur le tableau de bord.
-   « Il donne autant au serveur lent qu'aux autres. »
-2. **least_conn** — la part de backend3 baisse toute seule, la latence est meilleure.
+1. **round_robin** — reste à 33 / 33 / 33 du début à la fin. Quand le trafic monte, backend3 est à fond
+   dans `docker stats` alors que les autres ont de la marge, et la latence s'envole **en premier**.
+   « Il donne autant au serveur lent qu'aux autres : le plus faible fait tomber tout le système. »
+2. **least_conn** — au début 33 / 33 / 33, puis la part de backend3 baisse quand il se remplit.
+   La latence décolle **beaucoup plus tard** : il ne sature que quand les 3 serveurs sont pleins.
    « Il regarde combien de requêtes chaque serveur est en train de traiter. »
 3. **ip_hash** — un seul backend reçoit 100 %.
    « k6 envoie tout depuis une seule adresse IP, donc tout va sur un serveur : c'est la limite de cet algo. »
@@ -128,7 +142,8 @@ python3 scripts/compare.py
 ```
 
 Le tableau des 6 algos s'affiche : requêtes/s, latence p95/p99, erreurs, % par backend.
-Conclure sur l'algo qui garde la meilleure latence avec une répartition cohérente.
+Conclure : avec le même matériel, les algos qui tiennent compte de la charge (least_conn et ses
+combinaisons) encaissent plus de trafic avant de saturer, avec moins d'erreurs et une latence plus basse.
 
 ---
 
@@ -138,9 +153,12 @@ Conclure sur l'algo qui garde la meilleure latence avec une répartition cohére
 |---|---|
 | Une étape de `setup.sh` affiche ERREUR | Lire le message, corriger, relancer `bash scripts/setup.sh` |
 | `demo.sh` dit « La stack ne répond pas » | `bash scripts/setup.sh` |
+| Le test est fini mais le terminal semble bloqué | Fermer l'onglet `localhost:5665` dans le navigateur |
 | Tout est lent même pour round_robin à faible charge | La machine est occupée : fermer les autres logiciels |
-| Changer la charge ou la durée | `bash scripts/demo.sh least_conn 150 30s` |
-| Lancer les 6 algos d'un coup, sans vidéo | `bash scripts/run-all.sh` (environ 8 min) |
+| Tout casse dès le début de la montée | Réduire le maximum : `bash scripts/demo.sh round_robin 800` |
+| Rien ne casse, même round_robin | Augmenter le maximum : `bash scripts/demo.sh round_robin 2500` |
+| Changer la durée de la montée | `bash scripts/demo.sh least_conn 1500 120s` |
+| Lancer les 6 algos d'un coup, sans vidéo | `bash scripts/run-all.sh` (environ 11 min) |
 | Voir les logs nginx en direct | `docker compose logs -f nginx` |
 | Tout arrêter | `docker compose down` |
 
