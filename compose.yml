@@ -1,7 +1,18 @@
+x-db-env: &db-env
+  POSTGRES_USER: ${POSTGRES_USER:-loadbalancer}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-tpbalancerproject}
+  POSTGRES_DB: ${POSTGRES_DB:-balancer_db}
+
+x-api-env: &api-env
+  PGHOST: db
+  PGPORT: "5432"
+  PGUSER: ${POSTGRES_USER:-loadbalancer}
+  PGPASSWORD: ${POSTGRES_PASSWORD:-tpbalancerproject}
+  PGDATABASE: ${POSTGRES_DB:-balancer_db}
+  PG_POOL_MAX: "20"
+
 x-backend: &backend
   build: ./app
-  env_file:
-    - .env
   depends_on:
     db:
       condition: service_healthy
@@ -9,8 +20,7 @@ x-backend: &backend
 services:
   db:
     image: postgres:18-alpine
-    env_file:
-      - .env
+    environment: *db-env
     command: postgres -c max_connections=100 -c shared_buffers=256MB -c log_lock_waits=on
     volumes:
       - db-data:/var/lib/postgresql
@@ -24,16 +34,19 @@ services:
   backend1:
     <<: *backend
     environment:
+      <<: *api-env
       INSTANCE_ID: backend1
 
   backend2:
     <<: *backend
     environment:
+      <<: *api-env
       INSTANCE_ID: backend2
 
   backend3:
     <<: *backend
     environment:
+      <<: *api-env
       INSTANCE_ID: backend3
 
   nginx:
