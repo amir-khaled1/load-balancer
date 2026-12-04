@@ -16,7 +16,7 @@ args=(logs --no-log-prefix)
 [ $# -ge 1 ] && args+=(--since "$1")
 
 docker compose "${args[@]}" nginx 2>/dev/null \
-  | grep -o 'upstream=[0-9.]*' | cut -d= -f2 \
+  | grep -o 'upstream=[0-9][0-9.]*' | cut -d= -f2 \
   | sort | uniq -c \
   | while read -r n ip; do echo "${NAME[$ip]:-$ip} $n"; done \
   | sort \
