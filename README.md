@@ -1,13 +1,23 @@
 # Projet 9 - Étape 2 : multi-instance + load balancing
 
 > Pour lancer les tests et faire la vidéo : voir **GUIDE-VIDEO.md**.
+> Texte de la voix off de la vidéo : **COMMENTAIRE-VIDEO.md**.
 
 ## Démarrage rapide
+
+Démonstration complète, automatique (préparation + 6 algos + résultats) :
+
+```bash
+bash scripts/video.sh
+```
+
+Ou étape par étape :
 
 ```bash
 bash scripts/setup.sh                 # une fois : base neuve, démarrage, vérifications
 bash scripts/demo.sh least_conn       # tester un algo (montée de 50 à 1500 req/s en 90 s)
 python3 scripts/compare.py            # tableau comparatif des algos testés
+python3 scripts/plot.py               # courbes -> results/resultats.html
 ```
 
 Aucun `.env` n'est nécessaire : les identifiants de la base ont des valeurs par défaut dans `docker-compose.yml`.
@@ -31,6 +41,8 @@ nginx/
     hybrid.conf               # combinaison : /feed -> random two least_conn, POST -> hash X-User-Id, reste -> round robin
 k6/test.js                    # montée en charge, mix 55/25/15/5 sur les données du seed
 scripts/
+  video.sh                    # démonstration complète automatique (pour la vidéo)
+  live_page.py                # page live results/live.html (lancée par video.sh)
   setup.sh                    # prépare tout et vérifie (à lancer en premier)
   demo.sh <algo>              # bascule nginx sur l'algo, lance la montée en charge, affiche la répartition
   demo-affinity.sh            # montre l'affinité de l'algo hybrid
@@ -38,7 +50,8 @@ scripts/
   run-all.sh                  # les 6 algos à la suite
   distribution.sh             # répartition lue dans les logs nginx
   compare.py                  # tableau comparatif -> results/comparaison.md
-results/                      # créé par les tests (ignoré par git)
+  plot.py                     # courbes (latence pendant la montée, part de backend3) -> results/resultats.html
+results/                      # créé par les tests (ignoré par git) ; anciens résultats -> results-avant-<date>/
 ```
 
 ## Options
@@ -50,7 +63,8 @@ MODE=constant RATE=200 DURATION=60s k6 run k6/test.js   # charge fixe au lieu d'
 ALGOS="round_robin least_conn" bash scripts/run-all.sh
 ```
 
-Pendant un test, le tableau de bord k6 est sur http://localhost:5665.
+Tableau de bord k6 officiel pendant un test : `K6_LIVE=1 bash scripts/demo.sh <algo>`, puis http://localhost:5665
+(k6 attend alors que l'onglet soit fermé pour se terminer). Par défaut, il n'ouvre pas de serveur et ne bloque pas.
 
 ## Vérifications manuelles
 

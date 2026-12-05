@@ -31,7 +31,10 @@ for algo in ORDER + sorted(p.stem for p in RES.glob("*.json") if p.stem not in O
     f = RES / f"{algo}.json"
     if not f.exists():
         continue
-    m = json.loads(f.read_text()).get("metrics", {})
+    doc = json.loads(f.read_text())
+    if "metrics" not in doc:      # ex. results/current.json (etat de la page live)
+        continue
+    m = doc["metrics"]
     get = lambda name, stat: (m.get(name) or {}).get(stat)
     failed = get("http_req_failed", "value")
     dist = distribution(algo)
