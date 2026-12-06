@@ -1,0 +1,43 @@
+{
+  "routes": {
+    "GET /health": 1,
+    "GET /posts/:id": 1,
+    "GET /feed": 5,
+    "POST /posts": 7,
+    "POST /posts/:id": 5
+  },
+  "default_route_n": 1,
+  "cold_start": {
+    "min_healthy_samples": 30,
+    "min_spread_coverage": 0.5,
+    "default_spread_coverage_when_zero_span": 1.0,
+    "min_alpha_ms": 0.0,
+    "max_alpha_ms": 2000.0,
+    "min_beta_ms_per_unit": 0,
+    "max_beta_ms_per_unit": 500.0
+  },
+  "window": {
+    "interval_seconds": 10,
+    "max_requests": 50,
+    "ring_buffer_capacity": 256
+  },
+  "baseline_update": {
+    "nudge_factor_gamma": 0.15,
+    "min_samples_to_fit": 10
+  },
+  
+  "throttling": {
+    "max_predicted_cost_ms": 12.0,
+    "min_threshold_ms": 8.0,
+    "max_threshold_ms": 20.0,
+    "reject_streak_limit": 5,
+    "threshold_step_ms": 1,
+    "max_flight": 8,
+    "min_flight": 1,
+    "reject_status_code": 429,
+    "reject_during_cold_start": false,
+    "max_streak": 10,
+    "rr_fallback_reject_share": 0.05
+  }
+
+}
