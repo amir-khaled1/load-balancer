@@ -172,5 +172,29 @@ Test:
 docker compose --project-directory ha -f monolithe/docker-compose.yml -f ha/docker-compose.ha.yml exec client curl -si http://172.30.0.100/health
 ```
 
+#### 4.MULTI INSTANCE
+```bash
+cd multi-instance
+cp .env.example .env
+bash scripts/setup.sh
+```
+Then exactly as it says, in one terminal[TERMINAL A], run first:
+
+```bash
+bash scripts/live-dist.sh 
+```
+In another [TERMINAL B], pick the algorithm you want:
+```text
+least_conn
+round_robin
+ip_hash
+random_least_conn
+least_conn_weighted
+hybrid
+```
+```bash
+bash scripts/demo.sh <algorithm>
+```
+Then the k6 begins and you may start to observe [TERMINAL A]
 
 
