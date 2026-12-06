@@ -40,10 +40,11 @@ Choix de conception :
 
 ## Démarrage
 
+(au root du projet)
 ```bash
 docker compose down        # la première fois, pour recréer le réseau avec le plan d'adressage
-docker compose -f docker-compose.yml -f docker-compose.ha.yml up -d --build
-docker compose -f docker-compose.yml -f docker-compose.ha.yml exec client curl -si http://172.30.0.100/health
+docker compose --project-directory ha -f monolithe/docker-compose.yml -f ha/docker-compose.ha.yml up -d --build
+docker compose --project-directory ha -f monolithe/docker-compose.yml -f ha/docker-compose.ha.yml exec client curl -si http://172.30.0.100/health
 ```
 
 L'en-tête `X-LB` indique le répartiteur qui a répondu. Sous Docker Desktop, l'hôte ne peut pas joindre la VIP : les tests passent par les conteneurs `client` et `k6`. Pour éviter de répéter les `-f`, définir `COMPOSE_FILE="docker-compose.yml;docker-compose.ha.yml"` (séparateur `:` sous Linux et macOS).

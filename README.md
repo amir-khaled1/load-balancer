@@ -153,5 +153,24 @@ from project root
 docker compose -f algorithms/throttle-aware/docker-compose.yml up -d --build
 ```
 
+then run the k6
+```bash
+cd k6
+k6 run main.ts
+```
+
+#### 3. HA
+from project root, run these two commands to test
+
+Build and start compose:
+```bash
+docker compose --project-directory ha -f monolithe/docker-compose.yml -f ha/docker-compose.ha.yml up -d --build
+```
+
+Test:
+```bash
+docker compose --project-directory ha -f monolithe/docker-compose.yml -f ha/docker-compose.ha.yml exec client curl -si http://172.30.0.100/health
+```
+
 
 

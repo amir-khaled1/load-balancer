@@ -14,7 +14,7 @@ networks:
           ip_range: 172.30.0.128/25
 
 x-keepalived: &keepalived
-  build: ./ha/keepalived
+  build: ./keepalived
   init: true
   restart: unless-stopped
   # poser la VIP, émettre VRRP (protocole IP 112) et les ARP gratuits
@@ -39,6 +39,8 @@ services:
   # lb1 : répartiteur actif
   nginx:
     hostname: lb1                    # renvoyé dans l'en-tête X-LB
+    volumes: !override
+      - ../nginx/nginx.conf:/etc/nginx/nginx.conf:ro,z
     ports: !override
       - "8081:80"                    # accès direct à lb1 (diagnostic), pas via la VIP
     networks:
@@ -57,15 +59,16 @@ services:
   # lb2 : répartiteur de secours
   nginx2:
     extends:
-      file: docker-compose.yml
+      file: ../monolithe/docker-compose.yml
       service: nginx
     hostname: lb2
+    volumes: !override
+      - ../nginx/nginx.conf:/etc/nginx/nginx.conf:ro,z
     ports: !override
       - "8082:80"
     networks:
       default:
         ipv4_address: 172.30.0.12
-
   keepalived2:
     <<: *keepalived
     network_mode: "service:nginx2"
@@ -77,11 +80,11 @@ services:
 
   # outils de test : sonde et capture depuis le segment des répartiteurs
   client:
-    build: ./ha/client
+    build: ./client
     hostname: client
     cap_add: [NET_ADMIN, NET_RAW]    # tcpdump
     volumes:
-      - ./ha/captures:/captures
+      - ./captures:/captures
     networks:
       default:
         ipv4_address: 172.30.0.200
@@ -92,7 +95,7 @@ services:
     profiles: ["tools"]
     working_dir: /scripts
     volumes:
-      - ./k6:/scripts:ro
+      - ../k6:/scripts:ro
     environment:
       BASE_URL: http://172.30.0.100
     command: ["run", "main.ts"]
