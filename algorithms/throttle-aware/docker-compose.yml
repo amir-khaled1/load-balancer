@@ -1,0 +1,71 @@
+# Projet N°9 – Load Balancer : Nginx -> Node.js (1 instance) -> PostgreSQL
+# Ressources (cahier des charges §5) : Nginx 1 CPU, Node 1 CPU, PostgreSQL 2 CPU
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: social
+      POSTGRES_PASSWORD: social
+      POSTGRES_DB: social
+    command:
+      - postgres
+      - -c
+      - max_connections=100
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - log_min_duration_statement=200 # journalise les requêtes > 200 ms
+      - -c
+      - log_lock_waits=on # verrous lors des réactions
+    volumes:
+      - ./../../db/init:/docker-entrypoint-initdb.d:ro
+      - pgdata:/var/lib/postgresql/data
+    shm_size: 512mb
+    cpus: 2
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U social -d social"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    ports:
+      - "5432:5432"
+
+  api:
+    build: ./../../app
+    environment:
+      PORT: 3000
+      PGHOST: postgres
+      PGPORT: 5432
+      PGUSER: social
+      PGPASSWORD: social
+      PGDATABASE: social
+      PG_POOL_MAX: 5
+    depends_on:
+      postgres:
+        condition: service_healthy
+    cpus: 1
+    deploy:
+      mode: replicated
+      replicas : 2
+
+
+  nginx:
+      build:
+        context: .
+        dockerfile: Dockerfile
+      restart: unless-stopped
+      environment:
+        LB_CONFIG_PATH: /etc/nginx/lb_config.json
+      volumes:
+        - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+        - ./algorithms/throttle-aware/config.json:/etc/nginx/lb_config.json:ro
+      depends_on:
+        api:
+          condition: service_healthy
+      cpus: 1
+      ports:
+        - "8080:80"
+
+volumes:
+  pgdata:

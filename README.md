@@ -99,3 +99,59 @@ PGHOST=localhost PGUSER=social PGPASSWORD=social PGDATABASE=social npm test
 ```
 
 Ils nécessitent une base chargée avec `db/init` (par exemple celle du `docker compose`, port 5432 publié).
+
+
+
+
+
+
+
+
+
+
+
+
+## UPDATES
+
+#### 1. try monolith service:
+
+From the project root, docker compose up the monolith compose file:
+```bash
+docker compose -f monolithe/docker-compose.yml up -d --build
+```
+- k6:
+to install k6
+
+(if you have docker, im assuming you have linux, so i will skip explanations on how k6 could be installed on windows)
+
+
+For APT:
+```bash
+sudo gpg -k
+curl -fsSL https://dl.k6.io/key.gpg | sudo gpg --dearmor -o /usr/share/keyrings/k6-archive-keyring.gpg
+echo "deb [signed-by=/usr/share/keyrings/k6-archive-keyring.gpg] https://dl.k6.io/deb stable main" | sudo tee /etc/apt/sources.list.d/k6.list
+sudo apt-get update
+sudo apt-get install k6
+```
+
+
+For DNF:
+```bash
+sudo dnf install -y https://dl.k6.io/rpm/repo.rpm
+sudo dnf install -y k6
+```
+Execute
+```bash
+cd k6
+npm install
+k6 run main.ts
+```
+
+#### 2.the WACR-RR algorithm
+from project root
+```bash
+docker compose -f algorithms/throttle-aware/docker-compose.yml up -d --build
+```
+
+
+
