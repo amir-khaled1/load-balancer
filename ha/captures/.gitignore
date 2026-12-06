@@ -1,0 +1,4 @@
+# Résultats des essais (CSV, pcap, journaux) : non versionnés par défaut.
+# Pour en partager un : git add -f ha/captures/<fichier>
+*
+!.gitignore
