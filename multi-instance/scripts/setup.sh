@@ -14,7 +14,7 @@ for c in docker k6 python3 curl; do
 done
 docker compose version >/dev/null 2>&1 || ko "docker compose n'est pas disponible"
 docker info >/dev/null 2>&1 || ko "Docker ne tourne pas (lancer Docker Desktop, ou : sudo service docker start)"
-[ -f db/init/01-schema.sql ] && [ -f db/init/02-seed.sql ] || ko "db/init/ est incomplet : faire git pull sur la bonne branche"
+[ -f ../db/init/01-schema.sql ] && [ -f ../db/init/02-seed.sql ] || ko "db/init/ est incomplet : faire git pull sur la bonne branche"
 ok "docker, k6, python3, curl, db/init"
 
 echo "2/4  Suppression de l'ancienne stack et de l'ancienne base"

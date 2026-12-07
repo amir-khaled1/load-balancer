@@ -52,7 +52,8 @@ services:
   nginx:
     image: nginx:1.27-alpine
     volumes:
-      - ./../../nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro,z
+
     depends_on:
       api:
         condition: service_healthy

@@ -1,33 +1,21 @@
-# Limites de ressources (chargé automatiquement avec docker-compose.yml)
-#
-# Les 3 backends sont de "petites machines" : le goulot doit être les backends,
-# pas PostgreSQL ni nginx (qui gardent les valeurs de référence du README).
-# backend3 a 2 fois moins de CPU que les autres : comme un parc avec une machine
-# plus ancienne. C'est ce qui fait apparaître la différence entre les algos
-# quand le trafic monte.
-
 services:
+  backend:
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1G
+
   db:
     deploy:
       resources:
-        limits: { cpus: "2", memory: 1G }
-
-  backend1:
-    deploy:
-      resources:
-        limits: { cpus: "0.25", memory: 512M }
-
-  backend2:
-    deploy:
-      resources:
-        limits: { cpus: "0.25", memory: 512M }
-
-  backend3:
-    deploy:
-      resources:
-        limits: { cpus: "0.125", memory: 512M }
+        limits:
+          cpus: "0.75"
+          memory: 768M
 
   nginx:
     deploy:
       resources:
-        limits: { cpus: "1", memory: 256M }
+        limits:
+          cpus: "0.25"
+          memory: 256M

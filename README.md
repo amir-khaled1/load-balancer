@@ -1,32 +1,3 @@
-# Projet N°9 – Load Balancer · Service social media simplifié
-
-Service cible des tests de charge : **Nginx → Node.js (1 instance, sans état) → PostgreSQL**.
-
-```
-social-api/
-├── docker-compose.yml      # 3 conteneurs, limites CPU : Nginx 1, Node 1, PostgreSQL 2
-├── nginx/nginx.conf        # reverse proxy, keepalive amont 32, timeouts, log $request_time
-├── db/init/
-│   ├── 01-schema.sql       # users, posts, reactions + index
-│   └── 02-seed.sql         # 10 000 users, 100 000 posts, ~200 000 réactions
-├── app/                    # API Node.js (node:http + pg, pool max 20)
-│   ├── src/server.js       # démarrage, keep-alive, arrêt propre
-│   ├── src/app.js          # routage
-│   ├── src/handlers.js     # logique métier + SQL
-│   └── test/api.test.js    # tests d'intégration
-└── k6/scenario.js          # parcours utilisateur + mix 55/25/15/5
-```
-
-## Démarrage
-
-```bash
-docker compose up -d --build
-curl http://localhost:8080/health
-```
-
-Le premier démarrage charge le schéma et le jeu de données (quelques secondes).
-Pour repartir d'une base vierge : `docker compose down -v`.
-
 ## API
 
 | Endpoint          | Description                 | Requête                                                            | Réponses                                                         |
@@ -66,10 +37,7 @@ curl -s -X POST localhost:8080/posts/42 -H 'X-User-Id: 1' -H 'Content-Type: appl
 
 Format du journal Nginx : `rt=$request_time urt=$upstream_response_time uct=$upstream_connect_time upstream=$upstream_addr`.
 
-```bash
-docker compose logs -f nginx      # temps de réponse par requête
-docker compose exec postgres psql -U social -c "select count(*), state from pg_stat_activity group by state;"
-```
+
 
 Parcours du VU (§6.2) : fil (lecture 2–6 s) → ouvre un post → réagit → pause → publie → retour au fil, avec le raccourci réaction → fil. Les probabilités de branchement produisent le mix du §6.1 :
 
@@ -82,108 +50,103 @@ Parcours du VU (§6.2) : fil (lecture 2–6 s) → ouvre un post → réagit →
 
 Les compteurs `action_*` du résumé k6 permettent de vérifier le mix obtenu. Seuils par défaut : erreurs < 1 %, p95 < 500 ms (fil, réaction, création) et < 200 ms (lecture d'un post).
 
-## Passer à plusieurs instances (load balancing)
+## COMMENT FAIRE MARCHER
 
-```bash
-docker compose up -d --scale api=3
-docker compose restart nginx   # Nginx résout les 3 IP du service "api" au démarrage
-```
+#### 1. Tester le service monolithe :
 
-Attention au total des connexions : 3 instances × 20 = 60 connexions pg, sous la limite de 100.
+Depuis la racine du projet, lancez le fichier compose du monolithe avec docker compose :
 
-## Tests
-
-```bash
-cd app && npm install
-PGHOST=localhost PGUSER=social PGPASSWORD=social PGDATABASE=social npm test
-```
-
-Ils nécessitent une base chargée avec `db/init` (par exemple celle du `docker compose`, port 5432 publié).
-
-
-
-
-
-
-
-
-
-
-
-
-## UPDATES
-
-#### 1. try monolith service:
-
-From the project root, docker compose up the monolith compose file:
 ```bash
 docker compose -f monolithe/docker-compose.yml up -d --build
+
 ```
-- k6:
-to install k6
 
-(if you have docker, im assuming you have linux, so i will skip explanations on how k6 could be installed on windows)
+* k6 :
+pour installer k6
 
+(si vous avez docker, je suppose que vous êtes sur linux, donc je passerai les explications sur l'installation de k6 sous windows)
 
-For APT:
+Pour APT :
+
 ```bash
 sudo gpg -k
 curl -fsSL https://dl.k6.io/key.gpg | sudo gpg --dearmor -o /usr/share/keyrings/k6-archive-keyring.gpg
 echo "deb [signed-by=/usr/share/keyrings/k6-archive-keyring.gpg] https://dl.k6.io/deb stable main" | sudo tee /etc/apt/sources.list.d/k6.list
 sudo apt-get update
 sudo apt-get install k6
+
 ```
 
+Pour DNF :
 
-For DNF:
 ```bash
 sudo dnf install -y https://dl.k6.io/rpm/repo.rpm
 sudo dnf install -y k6
+
 ```
-Execute
+
+Exécutez
+
 ```bash
 cd k6
 npm install
 k6 run main.ts
+
 ```
 
-#### 2.the WACR-RR algorithm
-from project root
+#### 2. L'algorithme WACR-RR
+
+depuis la racine du projet
+
 ```bash
 docker compose -f algorithms/throttle-aware/docker-compose.yml up -d --build
+
 ```
 
-then run the k6
+puis lancez k6
+
 ```bash
 cd k6
 k6 run main.ts
+
 ```
 
 #### 3. HA
-from project root, run these two commands to test
 
-Build and start compose:
+depuis la racine du projet, exécutez ces deux commandes pour tester
+
+Compiler et démarrer compose :
+
 ```bash
 docker compose --project-directory ha -f monolithe/docker-compose.yml -f ha/docker-compose.ha.yml up -d --build
+
 ```
 
-Test:
+Tester :
+
 ```bash
 docker compose --project-directory ha -f monolithe/docker-compose.yml -f ha/docker-compose.ha.yml exec client curl -si http://172.30.0.100/health
+
 ```
 
-#### 4.MULTI INSTANCE
+#### 4. MULTI INSTANCE
+
 ```bash
 cd multi-instance
 cp .env.example .env
 bash scripts/setup.sh
+
 ```
-Then exactly as it says, in one terminal[TERMINAL A], run first:
+
+Puis exactement comme indiqué, dans un premier terminal [TERMINAL A], lancez d'abord :
 
 ```bash
 bash scripts/live-dist.sh 
+
 ```
-In another [TERMINAL B], pick the algorithm you want:
+
+Dans un autre [TERMINAL B], choisissez l'algorithme souhaité :
+
 ```text
 least_conn
 round_robin
@@ -191,10 +154,12 @@ ip_hash
 random_least_conn
 least_conn_weighted
 hybrid
+
 ```
+
 ```bash
 bash scripts/demo.sh <algorithm>
+
 ```
-Then the k6 begins and you may start to observe [TERMINAL A]
 
-
+Ensuite k6 démarre et vous pouvez commencer à observer [TERMINAL A]

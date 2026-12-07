@@ -55,7 +55,7 @@ K6_WEB_DASHBOARD=true \
 K6_WEB_DASHBOARD_PORT=$port \
 K6_WEB_DASHBOARD_PERIOD=2s \
 K6_WEB_DASHBOARD_EXPORT="results/$ALGO.html" \
-  k6 run --summary-export "results/$ALGO.json" k6/test.js || true
+  k6 run --summary-export "results/$ALGO.json" ../k6/test.js || true
 
 sleep 2   # laisse nginx ecrire ses derniers logs
 docker compose logs --no-log-prefix --since "$start" nginx > "results/$ALGO-nginx.log" 2>/dev/null || true
